@@ -1,0 +1,20 @@
+services:
+  server:
+    image: tuhinsu/php:latest
+    container_name: api
+    volumes:
+      - .:/app
+  
+  db:
+    image: postgres
+    container_name: db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: 0XNwP@example.com
+      PGADMIN_DEFAULT_PASSWORD: password
