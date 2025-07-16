@@ -1,13 +1,16 @@
 <?php
 require __DIR__ . '/vendor/autoload.php';
+require __DIR__ . '/autoload.php';
 
+use Ratchet\Http\HttpServer;
 use Ratchet\Server\IoServer;
-use App\Handler\WebSocketHandler;
+use Ratchet\WebSocket\WsServer;
+use core\WebSocketServer;
 
 $server = IoServer::factory(
-    new WebSocketHandler(),
+    new HttpServer(new WsServer(new WebSocketServer())),
     8080
 );
 
-echo "WebSocket API Server running at ws://localhost:8080\n";
+echo "✅ WebSocket running at ws://localhost:8080\n";
 $server->run();
