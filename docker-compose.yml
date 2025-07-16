@@ -1,0 +1,21 @@
+services:
+  server:
+    image: tuhinsu/php:latest
+    container_name: api.${PROJECT_DOMAIN}
+    restart: unless-stopped
+    user: vscode
+    environment:
+      - PRODUCTION=${PRODUCTION}
+      - VERSION=${VERSION}
+      - PORT=${PORT}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME}
+      - DB_HOST=${DB_HOST}
+    volumes:
+      - .:/app
+      - dotfiles:/home/vscode
+
+volumes:
+  dotfiles:
+    external: true
