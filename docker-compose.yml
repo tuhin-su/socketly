@@ -1,7 +1,7 @@
 services:
   server:
     image: tuhinsu/php:latest
-    container_name: api.${PROJECT_DOMAIN}
+    container_name: api
     restart: unless-stopped
     user: vscode
     environment:
