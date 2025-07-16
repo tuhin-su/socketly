@@ -1,6 +1,13 @@
 {
-    "require": {
-        "cboden/ratchet": "^0.4.4",
-        "illuminate/database": "^12.20"
+  "require": {
+    "cboden/ratchet": "^0.4.4",
+    "illuminate/database": "^12.20"
+  },
+  "autoload": {
+    "psr-4": {
+      "core\\": "core/",
+      "models\\": "models/",
+      "Handlers\\": "Handlers/"
     }
+  }
 }

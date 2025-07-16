@@ -13,7 +13,7 @@ return [
 
     'sqlite' => [
         'driver'   => 'sqlite',
-        'database' => __DIR__ . '/../../storage/db.sqlite',
+        'database' => __DIR__ . '/../storage/db.sqlite',
         'prefix'   => '',
     ]
 ];

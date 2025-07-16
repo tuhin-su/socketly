@@ -1,13 +1,23 @@
+Here's the **updated and complete documentation** for your **PHP WebSocket Server Framework**, incorporating:
+
+* 🔐 Authentication enforcement using `_authenticated`
+* ✨ Automatic method injection using reflection
+* ✅ Public command whitelisting via `public static $public`
+
+---
+
 # 📡 PHP WebSocket Server Framework Documentation
 
 ## ✅ Overview
 
-This lightweight PHP WebSocket server allows class-based handler registration, dynamic message routing, and session-based messaging. It is structured similarly to Laravel and supports:
+This lightweight PHP WebSocket framework uses:
 
-* Handler-based commands (like `user.login`)
-* Per-connection session variables
-* Broadcast, send, and conditional messaging
-* JSON-based message protocol
+* 📦 Ratchet for WebSocket communication
+* 🧠 Reflection for dynamic method invocation
+* 🔐 Session-based authentication
+* 🧱 Laravel-style handlers (like `user.login`)
+* ⚡ Automatic required parameter validation
+* 📤 Per-connection messaging and broadcasting
 
 ---
 
@@ -17,17 +27,19 @@ This lightweight PHP WebSocket server allows class-based handler registration, d
 /                     → Root folder
 ├── server.php        → Entry point
 ├── autoload.php      → Custom autoloader
-├── vendor/           → Composer dependencies
+├── vendor/           → Composer dependencies (via Composer)
 ├── core/
 │   ├── WebSocketServer.php → Main server logic
-│   └── Handler.php         → Base handler class
+│   └── Handler.php         → Abstract handler class
 ├── Handlers/
-│   └── UserHandler.php     → Example handler (user.login)
+│   └── UserHandler.php     → User-related logic (login, create, etc.)
+├── models/
+│   └── User.php            → Eloquent model
 ```
 
 ---
 
-## 💬 Message Format
+## 💬 JSON Message Format
 
 ### 🔹 Client → Server
 
@@ -47,7 +59,10 @@ This lightweight PHP WebSocket server allows class-based handler registration, d
   "success": true,
   "data": {
     "message": "Login successful",
-    "user": "admin@example.com"
+    "user": {
+      "id": 1,
+      "email": "admin@example.com"
+    }
   }
 }
 ```
@@ -57,113 +72,157 @@ This lightweight PHP WebSocket server allows class-based handler registration, d
 ```json
 {
   "success": false,
-  "error": "Handler class 'Handlers\\UserHandler' not found"
+  "error": "Authentication required to call 'user.getAll'"
 }
 ```
 
 ---
 
-## 📚 Handler Guide
+## 📚 Writing a Handler
 
-### 🔸 Create a Handler
+### 🔸 Structure
 
-Create a file like `Handlers/ChatHandler.php`
+All handlers must extend `core\Handler`. You gain access to:
+
+* `send()`, `sendOther()`, `sendByCondition()`
+* `getSession()`, `setSession()`
+* `$this->conn`, `$this->server`
+
+### 🔸 Example: `Handlers/UserHandler.php`
 
 ```php
-<?php
 namespace Handlers;
 
 use core\Handler;
+use core\DB;
+use models\User;
 
-class ChatHandler extends Handler {
-    public function send($data) {
-        return [
-            'message' => $data['message'] ?? 'Empty'
-        ];
+class UserHandler extends Handler
+{
+    public static array $public = ['login'];
+
+    public function __construct($conn) {
+        parent::__construct($conn);
+        DB::init();
+    }
+
+    public function login(string $email) {
+        $user = User::where('email', $email)->first();
+        if (!$user) return ['error' => 'User not found'];
+
+        $this->setSession('_authenticated', true);
+        $this->setSession('user', ['id' => $user->id, 'email' => $user->email]);
+
+        $this->send([
+            'type' => 'user_login',
+            'message' => 'Login success',
+            'user' => $user
+        ]);
+
+        return ['message' => 'Login success', 'user' => $user];
+    }
+
+    public function logout() {
+        $this->setSession('_authenticated', false);
+        $this->setSession('user', null);
+        return ['message' => 'Logged out'];
     }
 }
 ```
 
-### 🔸 Trigger From Client
+---
+
+## 🔐 Authentication and Public Methods
+
+### 🔒 Security Flow:
+
+* If `_authenticated` is not `true`, commands are **blocked**
+* Unless they’re whitelisted in `$public` array
+
+### ✅ Example:
+
+```php
+public static array $public = ['login', 'register'];
+```
+
+All other methods require authentication.
+
+---
+
+## 📡 Message Routing and Dispatch
+
+The framework supports:
+
+✅ Dynamic route like `user.getAll` → `UserHandler::getAll()`
+✅ Automatic param injection
+✅ Reflection-based required param validation
+
+### ✅ Example handler:
+
+```php
+public function update(int $id, string $name = null)
+```
+
+Client must send:
 
 ```json
 {
-  "cmd": "chat.send",
-  "data": { "message": "Hello everyone" }
+  "cmd": "user.update",
+  "data": {
+    "id": 1,
+    "name": "New Name"
+  }
 }
 ```
 
+If a required param (e.g., `id`) is missing → ❌ automatic error response.
+
 ---
 
-## 🔐 Session Storage (Per-Connection)
+## 🧠 Handler Session Access
 
 ```php
-// Set structured session
-$this->server->set($this->conn, 'user', [
-  'id' => 1,
-  'name' => 'Tuhin',
-  'role' => 'admin',
-  'dept' => 'HR'
-]);
-
-// Get session value
-$user = $this->server->get($this->conn, 'user');
-
-// Get nested value (e.g., user.role)
-$role = $this->server->get($this->conn, 'user.role');
+$this->setSession('user', ['id' => 1]);
+$user = $this->getSession('user');
+$role = $this->getSession('user.role'); // dot notation
 ```
 
 ---
 
-## 📡 Sending Messages
+## 📤 Sending Messages
 
-### 🔹 To current connection
+### To current connection:
 
 ```php
-$this->server->send($this->conn, ['msg' => 'Hello']);
+$this->send(['msg' => 'You are connected']);
 ```
 
-### 🔹 To all others
+### To everyone else:
 
 ```php
-$this->server->sendOther($this->conn, ['msg' => 'Someone joined']);
+$this->sendOther(['msg' => 'Someone joined']);
 ```
 
-### 🔹 To those who match all conditions (AND)
+### To conditionally matched users:
 
 ```php
-$this->server->sendByCondition(
-  ['msg' => 'Admins from HR'],
-  ['user.role' => 'admin', 'user.dept' => 'HR'],
-  'all' // Optional (default)
-);
-```
-
-### 🔹 To those who match any condition (OR)
-
-```php
-$this->server->sendByCondition(
-  ['msg' => 'Match any'],
-  ['user.role' => 'admin', 'user.dept' => 'Sales'],
-  'any'
-);
+$this->sendByCondition(['msg' => 'Hello'], ['user.role' => 'admin'], 'all'); // OR mode optional
 ```
 
 ---
 
-## 🚀 Starting the Server
-
-Run using PHP CLI:
+## 🚀 Start Server
 
 ```bash
 php server.php
 ```
 
-Expected Output:
+Expected output:
 
 ```
-WebSocketServer initialized
-✅ WebSocket running at ws://localhost:8080
+[WebSocketServer][2025-07-16 10:00:00] WebSocketServer initialized
+[WebSocketServer][2025-07-16 10:00:01] New connection: 1
+✅ Listening at ws://localhost:8080
 ```
 
 ---
@@ -180,18 +239,32 @@ ws.onopen = () => {
   }));
 };
 
-ws.onmessage = (e) => console.log("Response:", JSON.parse(e.data));
+ws.onmessage = (e) => {
+  const res = JSON.parse(e.data);
+  console.log("Response:", res);
+};
 ```
 
 ---
 
-## ✅ Ready for Extension
+## 📦 Extra Features You Can Add
 
-This setup is flexible. You can add:
+| Feature              | Description                                     |
+| -------------------- | ----------------------------------------------- |
+| ✅ `public` whitelist | Allow unauthenticated commands (like login)     |
+| 🔄 Reflection        | Auto-validate and inject method parameters      |
+| 🔐 Auth middleware   | Block private commands unless logged in         |
+| 🧠 Sessions          | Store user/session data per WebSocket client    |
+| 📡 Send / Broadcast  | Built-in `send`, `sendOther`, `sendByCondition` |
+| 🧰 Extensible        | Easily add rooms, events, rate-limiters, etc.   |
 
-* Room/group support
-* Auth middleware
-* Redis or DB session sync
-* Dynamic handler loading
+---
 
-Let me know if you want these features added!
+Let me know if you’d like:
+
+* 💾 DB persistence for sessions
+* 📡 Broadcast rooms
+* 🧩 Dynamic handler registration
+* 🧪 WebSocket test client (UI)
+
+---

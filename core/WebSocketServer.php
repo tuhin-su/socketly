@@ -1,42 +1,49 @@
 <?php
+
 namespace core;
 
 use Ratchet\MessageComponentInterface;
 use Ratchet\ConnectionInterface;
 use Throwable;
 
-class WebSocketServer implements MessageComponentInterface {
+class WebSocketServer implements MessageComponentInterface
+{
     protected \SplObjectStorage $clients;
 
-    public function __construct() {
+    public function __construct()
+    {
         $this->clients = new \SplObjectStorage();
-        echo "WebSocketServer initialized\n";
+        $this->log("WebSocketServer initialized");
     }
 
-    public function onOpen(ConnectionInterface $conn): void {
-        $this->clients->attach($conn, []); // Start with empty session
-        echo "New connection: {$conn->resourceId}\n";
+    public function onOpen(ConnectionInterface $conn): void
+    {
+        $this->clients->attach($conn, []); // session starts empty
+        $this->log("New connection: {$conn->resourceId}");
     }
 
-    public function onClose(ConnectionInterface $conn): void {
+    public function onClose(ConnectionInterface $conn): void
+    {
         $this->clients->detach($conn);
-        echo "Connection closed: {$conn->resourceId}\n";
+        $this->log("Connection closed: {$conn->resourceId}");
     }
 
-    public function onError(ConnectionInterface $conn, \Exception $e): void {
-        echo "Error: " . $e->getMessage() . "\n";
+    public function onError(ConnectionInterface $conn, \Exception $e): void
+    {
+        $this->log("Error: " . $e->getMessage());
         $conn->close();
     }
 
-    public function onMessage(ConnectionInterface $from, $msg): void {
-        echo "Message from {$from->resourceId}: $msg\n";
+    public function onMessage(ConnectionInterface $from, $msg): void
+    {
+        $this->log("Message from {$from->resourceId}");
 
         $response = ['success' => false];
 
         try {
             $payload = json_decode($msg, true);
 
-            if (!isset($payload['cmd'], $payload['data'])) {
+            if (!isset($payload['cmd'], $payload['data']) || !is_array($payload['data'])) {
                 throw new \Exception("Invalid payload: 'cmd' and 'data' required");
             }
 
@@ -47,42 +54,76 @@ class WebSocketServer implements MessageComponentInterface {
                 throw new \Exception("Handler class '$className' not found");
             }
 
+            // 🔒 Check authentication
+            $isAuthenticated = $this->get($from, '_authenticated') === true;
+
+            $publicCommands = [];
+            if (property_exists($className, 'public')) {
+                $publicCommands = $className::$public ?? [];
+            }
+
+            if (!$isAuthenticated && !in_array($method, $publicCommands)) {
+                throw new \Exception("Authentication required to call '$payload[cmd]'");
+            }
+
+            // 🧠 Create handler instance
             $instance = new $className($from);
-            $instance->server = $this; // Inject server into handler
+            $instance->server = $this;
 
             if (!method_exists($instance, $method)) {
                 throw new \Exception("Method '$method' not found in handler '$className'");
             }
 
-            $result = $instance->$method($payload['data']);
-            $response = ['success' => true, 'data' => $result];
+            // ✅ Auto-bind parameters with reflection
+            $reflection = new \ReflectionMethod($instance, $method);
+            $args = [];
+            $missing = [];
 
+            foreach ($reflection->getParameters() as $param) {
+                $name = $param->getName();
+
+                if (array_key_exists($name, $payload['data'])) {
+                    $args[] = $payload['data'][$name];
+                } elseif ($param->isDefaultValueAvailable()) {
+                    $args[] = $param->getDefaultValue();
+                } else {
+                    $missing[] = $name;
+                }
+            }
+
+            if (!empty($missing)) {
+                throw new \Exception("Missing required parameter(s): " . implode(', ', $missing));
+            }
+
+            $result = $reflection->invokeArgs($instance, $args);
+            $response = ['success' => true, 'data' => $result];
         } catch (Throwable $e) {
             $response['error'] = $e->getMessage();
+            $this->log("Exception: " . $e->getMessage());
         }
 
         $from->send(json_encode($response));
     }
 
-    // ✅ Store session value (can be array or object)
-    public function set(ConnectionInterface $conn, string $key, mixed $value): void {
+    public function set(ConnectionInterface $conn, string $key, mixed $value): void
+    {
         $session = $this->clients[$conn] ?? [];
         $session[$key] = $value;
         $this->clients[$conn] = $session;
     }
 
-    // ✅ Retrieve session value
-    public function get(ConnectionInterface $conn, string $key): mixed {
+    public function get(ConnectionInterface $conn, string $key): mixed
+    {
         return $this->getNestedValue($this->clients[$conn] ?? [], $key);
     }
 
-    // ✅ Send message to current connection
-    public function send(ConnectionInterface $conn, array $data): void {
+    public function send(ConnectionInterface $conn, array $data): void
+    {
         $conn->send(json_encode($data));
     }
 
-    // ✅ Send message to all clients except one
-    public function sendOther(ConnectionInterface $exclude, array $data): void {
+    public function sendOther(ConnectionInterface $exclude, array $data): void
+    {
         foreach ($this->clients as $client) {
             if ($client !== $exclude) {
                 $client->send(json_encode($data));
@@ -90,8 +131,8 @@ class WebSocketServer implements MessageComponentInterface {
         }
     }
 
-    // ✅ Send to clients whose session variables match given conditions
-    public function sendByCondition(array $data, array $conditions, string $mode = 'all'): void {
+    public function sendByCondition(array $data, array $conditions, string $mode = 'all'): void
+    {
         foreach ($this->clients as $client) {
             $session = $this->clients[$client] ?? [];
 
@@ -110,8 +151,8 @@ class WebSocketServer implements MessageComponentInterface {
         }
     }
 
-    // ✅ Support dot.notation for nested session values (e.g., 'user.role')
-    private function getNestedValue(array $array, string $key): mixed {
+    private function getNestedValue(array $array, string $key): mixed
+    {
         $keys = explode('.', $key);
         $value = $array;
 
@@ -123,5 +164,11 @@ class WebSocketServer implements MessageComponentInterface {
         }
 
         return $value;
+    }
+
+    protected function log(string $message): void
+    {
+        $time = date('Y-m-d H:i:s');
+        echo "[WebSocketServer][$time] $message\n";
     }
 }
