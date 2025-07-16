@@ -1,11 +1,3 @@
-Here's the **updated and complete documentation** for your **PHP WebSocket Server Framework**, incorporating:
-
-* 🔐 Authentication enforcement using `_authenticated`
-* ✨ Automatic method injection using reflection
-* ✅ Public command whitelisting via `public static $public`
-
----
-
 # 📡 PHP WebSocket Server Framework Documentation
 
 ## ✅ Overview
