@@ -1,4 +1,4 @@
-# 📡 PHP WebSocket Server Framework Documentation
+# 📡 Socketly Documentation
 
 ## ✅ Overview
 
