@@ -6,17 +6,15 @@ services:
     user: vscode
     volumes:
       - .:/app
-      - ./vscode/dotfiles:/home/vscode
     working_dir: /app
 
   node:
-    image: tuhinsu/node:latest
+    image: tuhinsu/node:lts
     container_name: tiq.test
     restart: unless-stopped
     user: vscode
     volumes:
       - ./web:/app
-      - ./vscode/dotfiles:/home/vscode
     working_dir: /app
 
   db:
@@ -28,7 +26,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: traceiq
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - ./db_data:/var/lib/postgresql/data
 
 volumes:
   dotfiles:
