@@ -1,2 +1,4 @@
 vendor
 composer.lock
+db_data
+.vscode
